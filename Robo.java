@@ -7,13 +7,19 @@ public abstract class Robo {
     private int energia;
     private int vitorias;
     private int derrotas;
+    private int empates;
     private int pontos;
-    private int combates;
 
     public static final int ENERGIA_MIN = 30;
     public static final int ENERGIA_MAX = 100;
 
+    // Construtor de um robô novo 
     public Robo(int codigo, String nome, int ataque, int defesa) throws Exception {
+        this(codigo, nome, ataque, defesa, ENERGIA_MAX, 0, 0, 0, 0);
+    }
+
+
+    public Robo(int codigo, String nome, int ataque, int defesa, int energia, int vitorias, int derrotas, int empates, int pontos) throws Exception {
 
         if (codigo <= 0) {
             throw new Exception("O código deve ser um número positivo.");
@@ -27,16 +33,19 @@ public abstract class Robo {
         if (defesa < 0 || defesa > 20) {
             throw new Exception("A defesa deve estar entre 0 e 20.");
         }
+        if (energia < 0 || energia > ENERGIA_MAX) {
+            throw new Exception("A energia deve estar entre 0 e 100");
+        }
 
         this.codigo = codigo;
         this.nome = nome;
         this.ataque = ataque;
         this.defesa = defesa;
-        this.energia = ENERGIA_MAX;
-        this.vitorias = 0;
-        this.derrotas = 0;
-        this.pontos = 0;
-        this.combates = 0;
+        this.energia = energia;
+        this.vitorias = vitorias;
+        this.derrotas = derrotas;
+        this.empates = empates;
+        this.pontos = pontos;
     }
 
 
@@ -67,8 +76,9 @@ public abstract class Robo {
             "Energia: " + this.energia + " | " + 
             "Vitórias: " + this.vitorias + " | " + 
             "Derrotas: " + this.derrotas + " | " +
+            "Empates: " + this.empates + " | " +
             "Pontos: " + this.pontos + " | " +
-            "Combates: " + this.combates + " | " +
+            "Combates: " + getCombates() + " | " +
             "Situação: " + situacao() );
     }
 
@@ -104,24 +114,22 @@ public abstract class Robo {
     public void registrarVitoria() {
         vitorias++;
         pontos += 3;
-        combates++;
     }
 
     public void registrarDerrota() {
         derrotas++;
-        combates++;
     }
 
     public void registrarEmpate() {
+        empates++;
         pontos++;
-        combates++;
     }
 
     public double calculoAproveitamento() {
-        if (combates == 0) {
+        if (getCombates() == 0) {
             return 0;
         } else {
-            double aproveitamento = ((double) vitorias / combates) * 100;
+            double aproveitamento = ((double) vitorias / getCombates()) * 100;
             return aproveitamento;
         }
     }
@@ -138,7 +146,7 @@ public abstract class Robo {
 
     // Dano que ESTE robô (agressor) causa no alvo na rodada (1 a 5)
     public int calcularDano(Robo alvo, int rodada) {
-        int dano = this.getAtaqueEfetivo() - alvo.getDefesa();  // 1) ataque c/ modificador - defesa
+        int dano = this.getAtaqueEfetivo() - alvo.getDefesa();  // 1) ataque com modificador - defesa
 
         if (dano < 5) {                                         // 2) dano mínimo original
             dano = 5;
@@ -166,6 +174,23 @@ public abstract class Robo {
 
     public String getNome() {
         return nome;
+    }
+
+    public int getVitorias() {
+        return vitorias;
+    }
+
+    public int getDerrotas() {
+        return derrotas;
+    }
+
+    public int getEmpates() {
+        return empates;
+    }
+
+    // Total de combates é calculado, assim nunca fica diferente do histórico.
+    public int getCombates() {
+        return vitorias + derrotas + empates;
     }
 
 }

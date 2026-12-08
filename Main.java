@@ -6,7 +6,7 @@ public class Main {
     public static void main (String[] args) {
 
         Scanner scanner = new Scanner(System.in);
-        ArrayList<Robo> robos = new ArrayList<>();
+        RoboDAO dao = new RoboDAO();   // todos os dados do campeonato ficam no banco
 
         int escolha = 0;
         Robo robo1 = null;
@@ -32,7 +32,8 @@ public class Main {
                 escolha = scanner.nextInt();
             } catch (InputMismatchException e) {
                 System.out.println("Entrada inválida, informe um número.");
-                break;
+                scanner.nextLine();
+                continue;
             }
 
             switch (escolha) {
@@ -63,17 +64,13 @@ public class Main {
                         break;
                     }
 
-                    boolean validaCodigo = false;
-
-                    for (Robo robo : robos) {
-                        if (robo.getCodigo() == codigo) {
-                        validaCodigo = true;
-                        break;
+                    try {
+                        if (dao.existe(codigo)) {
+                            System.out.println("Código já cadastrado.");
+                            break;
                         }
-                    }
-
-                    if (validaCodigo) {
-                        System.out.println("Código já cadastrado.");
+                    } catch (Exception e) {
+                        System.out.println(e.getMessage());
                         break;
                     }
 
@@ -118,7 +115,8 @@ public class Main {
                             break;
                         }
 
-                        robos.add(robo);
+                        // grava no banco; a mensagem de sucesso só aparece depois da gravação
+                        dao.inserir(robo);
                         System.out.println("Robô cadastrado com sucesso!");
                     } catch (Exception e) {
                         System.out.println(e.getMessage());
@@ -129,7 +127,7 @@ public class Main {
 
                 case 2:{ // (2) Buscar robô por código
                     try {
-                        Robo robo = buscaRobo(scanner, robos, 0);
+                        Robo robo = buscaRobo(scanner, dao, 0);
                         robo.consultarRobos();
                     } catch (Exception e){
                         System.out.println(e.getMessage());
@@ -139,8 +137,17 @@ public class Main {
                 }
 
                 case 3:{ //(3) Listar robôs
-                    for (Robo robo : robos) {
-                        robo.consultarRobos();
+                    try {
+                        ArrayList<Robo> robos = dao.listar();
+
+                        if (robos.isEmpty()) {
+                            System.out.println("Nenhum robô cadastrado.");
+                        }
+                        for (Robo robo : robos) {
+                            robo.consultarRobos();
+                        }
+                    } catch (Exception e) {
+                        System.out.println(e.getMessage());
                     }
                 break;
                 }
@@ -150,17 +157,17 @@ public class Main {
                 */
                 case 4: { // (4) Realizar combate (Etapa Escolha de robôs)
 
-                    if (robos.size() < 2) {
-                        System.out.println("Impossível realizar combate. É necessário ter pelo menos dois robôs cadastrados." );
-                        break;
-                    }
-
                     robo1 = null;
                     robo2 = null;
 
                     try {
-                        robo1 = buscaRobo(scanner, robos, 1);
-                        robo2 = buscaRobo(scanner, robos, 2);
+                        if (dao.contar() < 2) {
+                            System.out.println("Impossível realizar combate. É necessário ter pelo menos dois robôs cadastrados." );
+                            break;
+                        }
+
+                        robo1 = buscaRobo(scanner, dao, 1);
+                        robo2 = buscaRobo(scanner, dao, 2);
 
                         if (robo1.getCodigo() == robo2.getCodigo()) {
                             throw new Exception( "Impossível realizar combate. Os códigos dos robôs devem ser diferentes.");
@@ -174,6 +181,8 @@ public class Main {
                         
                     } catch (Exception e) {
                         System.out.println(e.getMessage());
+                        robo1 = null;
+                        robo2 = null;
                         break;
                     }
 
@@ -188,6 +197,24 @@ public class Main {
 
                     if (robo1 == null || robo2 == null) {
                         System.out.println("Escolha os robôs primeiro (opção 4).");
+                        break;
+                    }
+
+                    // Recarrega os dois do banco para lutar com o estado mais recente gravado
+                    try {
+                        robo1 = dao.buscarPorCodigo(robo1.getCodigo());
+                        robo2 = dao.buscarPorCodigo(robo2.getCodigo());
+
+                        if (robo1 == null || robo2 == null) {
+                            throw new Exception("Um dos robôs não existe mais no banco.");
+                        }
+                        if (robo1.getEnergia() < Robo.ENERGIA_MIN || robo2.getEnergia() < Robo.ENERGIA_MIN) {
+                            throw new Exception("Os dois robôs precisam possuir pelo menos 30 de energia.");
+                        }
+                    } catch (Exception e) {
+                        System.out.println(e.getMessage());
+                        robo1 = null;
+                        robo2 = null;
                         break;
                     }
 
@@ -252,23 +279,37 @@ public class Main {
                     A energia restante será mantida para os próximos combates.
                     */
 
+                    String resultado;
+
                     if (roboPrimeiro.getEnergia() == roboSegundo.getEnergia()) {
                         roboPrimeiro.registrarEmpate();
                         roboSegundo.registrarEmpate();
-                        System.out.println("Empate!");
+                        resultado = "Empate!";
                     } else if (roboPrimeiro.getEnergia() > roboSegundo.getEnergia()) {
                         roboPrimeiro.registrarVitoria();
                         roboSegundo.registrarDerrota();
-                        System.out.println("Vencedor: " + roboPrimeiro.getNome());
+                        resultado = "Vencedor: " + roboPrimeiro.getNome();
                     } else {
                         roboSegundo.registrarVitoria();
                         roboPrimeiro.registrarDerrota();
-                        System.out.println("Vencedor: " + roboSegundo.getNome());
+                        resultado = "Vencedor: " + roboSegundo.getNome();
                     }
 
-                    // limpa a seleção pro próximo combate
+                    // Grava os dois robôs na mesma transação.
+                    // O resultado só é mostrado depois da confirmação da gravação.
+                    try {
+                        dao.atualizarCombate(roboPrimeiro, roboSegundo);
+                        System.out.println(resultado);
+                    } catch (Exception e) {
+                        System.out.println(e.getMessage());
+                        System.out.println("Combate não registrado. Os dados em memória foram descartados e o banco permanece como estava.");
+                    }
+
+                    // Em qualquer caso, descarta os objetos: o próximo combate carrega tudo de novo do banco
                     robo1 = null;
                     robo2 = null;
+                    roboPrimeiro = null;
+                    roboSegundo = null;
 
                 break;
                 }
@@ -281,12 +322,15 @@ public class Main {
                     final não ultrapassar 100. Se alguma condição falhar, a operação inteira deverá ser recusada.
                     */
                     try {
-                        Robo robo = buscaRobo(scanner, robos, 0);
+                        Robo robo = buscaRobo(scanner, dao, 0);
 
                         System.out.println("Informe a quantidade de energia: ");
                         int qtdEnergia = scanner.nextInt();
 
+                        // a regra é validada no objeto; só se for válida é que o banco é atualizado
                         robo.recuperarEnergia(qtdEnergia);
+                        dao.atualizar(robo);
+                        // se atualizar() falhar, o objeto "robo" (local) é descartado e não é reutilizado
                         System.out.println("Energia recuperada! Energia atual: " + robo.getEnergia());
 
                     } catch (InputMismatchException e) {
@@ -312,7 +356,7 @@ public class Main {
         scanner.close();
     }
 
-    public static Robo buscaRobo(Scanner scanner, ArrayList<Robo> robos, int numero) throws Exception {
+    public static Robo buscaRobo(Scanner scanner, RoboDAO dao, int numero) throws Exception {
         int cdg;
         try {
             System.out.println("Informe o código do robô " + (numero > 0 ? numero + " " : "") + "que deseja buscar:");
@@ -320,15 +364,7 @@ public class Main {
         } catch (InputMismatchException e) {
             throw new Exception("Entrada inválida, informe um número."); 
         }
-        Robo roboEncontrado = null;
-
-        for (Robo robo : robos) {
-
-            if (robo.getCodigo() == cdg) {
-                roboEncontrado = robo;
-                break;
-            } 
-        }
+        Robo roboEncontrado = dao.buscarPorCodigo(cdg);
 
         if (roboEncontrado == null) {
             throw new Exception("Código do robô não encontrado.");
